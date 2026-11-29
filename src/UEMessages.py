@@ -172,8 +172,9 @@ def security_mode_complete(ue, IEs, Msg):
     ue.set_k_nas_int(k_nas_int)
     ue.k_nas_int = ue.k_nas_int[16:]
     plain = nasfast.build(nasfast.security_mode_complete, ue) if _fast(IEs) else None
-    # the first message of the new NAS security context, uplink COUNT 0
-    SecMsg = nasfast.protect(ue, plain, count=0) if plain is not None else None
+    # the first message of the new NAS security context, uplink COUNT 0, its security header type
+    # "integrity protected and ciphered with new 5G NAS security context" (TS 24.501 §5.4.2.3)
+    SecMsg = nasfast.protect(ue, plain, count=0, hdr=4) if plain is not None else None
     if SecMsg is not None:
         ue.MsgInBytes = plain
         ue.set_state(FGMMState.SECURITY_MODE_INITIATED)
@@ -191,7 +192,7 @@ def security_mode_complete(ue, IEs, Msg):
     ue.MsgInBytes = Msg.to_bytes()
     # Encrypt NAS message: the first message of the new NAS security context, uplink COUNT 0
     ue.ul_nas_count = 0
-    SecMsg = security_prot_encrypt_ciphered(ue, Msg)
+    SecMsg = security_prot_encrypt_ciphered(ue, Msg, hdr=4)
     ue.set_state(FGMMState.SECURITY_MODE_INITIATED)
     return SecMsg, '5GMMSecurityModeComplete'
 

@@ -398,12 +398,13 @@ class NASBytes(bytes):
         return bytes(self)
 
 
-def protect(ue, plain, count=None):
+def protect(ue, plain, count=None, hdr=2):
     """ The plain message (bytes) security protected as security_prot_encrypt_ciphered() does it,
     with the uplink NAS COUNT count (ue.ul_nas_count by default), which becomes count + 1; None
     (and nothing changed) for algorithms pycrate has not, or when ciphering or the MAC fails.
 
-    Security header type 2 with any algorithm (5G-EA0 ciphers as the identity), 0 without; the
+    Security header type hdr with any algorithm (5G-EA0 ciphers as the identity), 0 without: 2, or 4 for
+    the SECURITY MODE COMPLETE, the first message of a new 5G NAS security context (TS 24.501 §5.4.2.3); the
     sequence number is the COUNT's lower octet; ciphering first, then the MAC over the sequence
     number and the ciphered message (TS 24.501 §4.4.3).
     """
@@ -422,7 +423,7 @@ def protect(ue, plain, count=None):
     if len(mac) != 4:
         return None
     ue.ul_nas_count = count + 1
-    return NASBytes(bytes((126, 2 if ciph != 0 or integ != 0 else 0)) + mac + bytes((seqn,)) + plain)
+    return NASBytes(bytes((126, hdr if ciph != 0 or integ != 0 else 0)) + mac + bytes((seqn,)) + plain)
 
 
 _DIGITS = frozenset('0123456789')

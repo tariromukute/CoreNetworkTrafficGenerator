@@ -30,8 +30,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 NUM_UES = 6
 FIRST_SUPI = 208950000000031
 # The digest of the uplink NGAP messages per UE from 705abd9's run.py, for NUM_UES UEs (with the
-# pycrate and CryptoMobile of the perf-max-load image)
-REFERENCE = 'df42451cce21fdae82635635c9e4b96019c8f0e24e68f4345197bb14b99c8415'
+# pycrate and CryptoMobile of the perf-max-load image): df42451c... there (and at 16be2c1). The Security
+# Mode Complete now carries security header type 4 (TS 24.501 §5.4.2.3), one byte of its Uplink NAS
+# Transport per UE (0x02 -> 0x04, offset 13 of the third message), every other byte as before.
+REFERENCE = '01e6f36fb9d751863324ab2521c886741887ae4c24b495b4c422951e7f3424b0'
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
