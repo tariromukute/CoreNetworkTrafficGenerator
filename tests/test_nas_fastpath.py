@@ -130,10 +130,25 @@ def replay(config, msgs):
     return sent, sim.ue_list[0]
 
 
+def sent_now(msgs):
+    """ The captured uplink messages as CN-TG sends them now: the SECURITY MODE COMPLETE (the answer to the
+    SECURITY MODE COMMAND, security header type 3) with security header type 4, "integrity protected and ciphered
+    with new 5G NAS security context" (TS 24.501 §5.4.2.3), where the captures have 2. The MAC covers the
+    sequence number and the message, not the header, so no other byte differs. """
+    out, answers_smc = [], False
+    for direction, data in msgs:
+        if direction == 'dl':
+            answers_smc = data[1] == 3
+            continue
+        out.append(bytes((data[0], 4)) + data[2:] if answers_smc and data[1] == 2 else data)
+        answers_smc = False
+    return out
+
+
 def test_oai_registrations_send_what_cn_tg_sent(quiet):
     n = 0
     for source, config, msgs in captured_ues():
-        expected = [data for direction, data in msgs if direction == 'ul']
+        expected = sent_now(msgs)
         with without_pycrate():
             sent, ue = replay(config, msgs)
         assert sent == expected, source
@@ -692,3 +707,23 @@ def test_pycrates_path_when_messages_are_logged_validated_or_in_compliance_tests
     ue = UE(ue_config(random.Random(51), 0))
     msg, _ = src.UEMessages.registration_request(ue, {})
     assert type(msg) is not nasfast.NASBytes                 # a pycrate message
+
+
+def test_security_mode_complete_carries_the_new_context_header_type(quiet):
+    """ TS 24.501 V15.7.0 §5.4.2.3: the UE sets the SECURITY MODE COMPLETE's security header type to "integrity
+    protected and ciphered with new 5G NAS security context" (4), on both paths; the messages after it keep 2. """
+    rng = random.Random(33)
+    for i, (ciph, integ) in enumerate(a for a in ALGORITHMS if a != (0, 0)):
+        fast_ue, ref_ue = twins(ue_config(rng, i))
+        state = rng.getstate()
+        for ue in (fast_ue, ref_ue):
+            rng.setstate(state)
+            keyed(ue, rng, ciph, integ)
+        smc = nascache.parse_NAS5G(FGMMSecurityModeCommand(val={'NASSecAlgo': bytes([ciph << 4 | integ]),
+                                                                  'UESecCap': b'\xf0\xf0'}).to_bytes())[0]
+        for ue, fast in ((fast_ue, True), (ref_ue, False)):
+            msg, sent_type = built(security_mode_complete, ue, smc, fast=fast)
+            assert sent_type == '5GMMSecurityModeComplete', (ciph, integ, fast, msg)
+            assert msg[:2] == b'\x7e\x04', (ciph, integ, fast, msg[:2])
+            later, _ = built(src.UEMessages.registration_complete, ue, fast=fast)
+            assert later[:2] == b'\x7e\x02', (ciph, integ, fast, later[:2])

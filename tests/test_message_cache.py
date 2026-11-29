@@ -147,7 +147,7 @@ def ref_security_mode_complete(ue, IEs, Msg):
     Msg['NASContainer']['V'].set_val(RegMsg.to_bytes())
     ue.MsgInBytes = Msg.to_bytes()
     ue.ul_nas_count = 0
-    SecMsg = security_prot_encrypt_ciphered(ue, Msg)
+    SecMsg = security_prot_encrypt_ciphered(ue, Msg, hdr=4)     # with new 5G NAS security context (TS 24.501 §5.4.2.3)
     ue.set_state(FGMMState.SECURITY_MODE_INITIATED)
     return SecMsg, '5GMMSecurityModeComplete'
 

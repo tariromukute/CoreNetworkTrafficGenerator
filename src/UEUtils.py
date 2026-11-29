@@ -137,13 +137,14 @@ def nas_plaintext(SecMsg):
     plain = getattr(SecMsg, '_dec_msg', None)
     return plain if plain is not None else SecMsg['NASMessage'].get_val()
 
-def security_prot_encrypt_ciphered(ue, Msg):
+def security_prot_encrypt_ciphered(ue, Msg, hdr=2):
     try:
         IEs = {}
         # Once a NAS security context is active, messages are integrity protected and ciphered
-        # (security header type 2), also with 5G-EA0, whose ciphering is the identity (TS 24.501)
+        # (security header type 2), also with 5G-EA0, whose ciphering is the identity (TS 24.501); hdr 4
+        # for the SECURITY MODE COMPLETE, "with new 5G NAS security context" (TS 24.501 §5.4.2.3)
         if ue.CiphAlgo != 0 or ue.IntegAlgo != 0:
-            IEs['5GMMHeaderSec'] = { 'EPD': 126, 'spare': 0, 'SecHdr': 2 }
+            IEs['5GMMHeaderSec'] = { 'EPD': 126, 'spare': 0, 'SecHdr': hdr }
         else:
             IEs['5GMMHeaderSec'] = { 'EPD': 126, 'spare': 0, 'SecHdr': 0 }
             # return Msg
