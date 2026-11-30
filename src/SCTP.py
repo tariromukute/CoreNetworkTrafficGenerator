@@ -5,6 +5,7 @@ from sctp import *
 import threading
 import select
 import inspect
+import time
 
 logger = logging.getLogger('__SCTPClient__')
 
@@ -24,6 +25,14 @@ NGAP_PPID_ARG = NGAP_PPID if _PYSCTP_CONVERTS_PPID else socket.htonl(NGAP_PPID)
 # nothing to send back: the messages then leave in bursts, and the delay counts as core latency.
 # Python's socket module has no SCTP_NODELAY; linux/sctp.h defines it as 3.
 SCTP_NODELAY = getattr(socket, 'SCTP_NODELAY', 3)
+
+# A refused association is retried for up to CONNECT_RETRY_S seconds, waiting CONNECT_BACKOFF_S[0] at first and
+# twice as long each time, up to CONNECT_BACKOFF_S[1]. run.py connects its gNBs back to back, and an AMF that has
+# not yet accepted the earlier associations can have a full accept queue (Open5GS listens with a backlog of 5):
+# Linux then answers the INIT with an ABORT, and connect() fails with ECONNREFUSED. The associations are set up
+# before any UE starts, so the retries take no time from the procedures CN-TG measures.
+CONNECT_RETRY_S = 5.0
+CONNECT_BACKOFF_S = (0.001, 0.1)
 
 # Create a lock to synchronize access to socket
 socket_lock = threading.Lock()
@@ -51,9 +60,25 @@ class SCTPClient():
         self.connect()
 
     def connect(self) -> None:
+        """Set up the association, retrying a refused one (see CONNECT_RETRY_S); ConnectionRefusedError once
+        the retry time is over."""
         logger.debug("Connecting to 5G Core")
         logger.debug("Server config: {}".format(self.server_config))
-        self.__socket.connect((self.server_config['address'], self.server_config['port']))
+        address = (self.server_config['address'], self.server_config['port'])
+        deadline, wait = time.monotonic() + CONNECT_RETRY_S, CONNECT_BACKOFF_S[0]
+        while True:
+            try:
+                self.__socket.connect(address)
+                return
+            except ConnectionRefusedError:
+                if time.monotonic() + wait > deadline:
+                    raise
+            logger.info("Association to %s:%d refused, retrying in %.3f s", *address, wait)
+            # a socket whose connect() failed cannot connect again: a new one, with the same options
+            self.__socket.close()
+            self.__socket = self._load_socket()
+            time.sleep(wait)
+            wait = min(2 * wait, CONNECT_BACKOFF_S[1])
 
     def disconnect(self) -> None:
         logger.info("Disconnecting from 5G Core")
